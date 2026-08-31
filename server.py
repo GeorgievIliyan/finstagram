@@ -1,4 +1,6 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from pydantic import BaseModel
 from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright
 import os
@@ -8,8 +10,14 @@ app = FastAPI()
 load_dotenv()
 token = os.getenv("SECURE_TOKEN")
 
+security = HTTPBearer()
 
-def authorize(given_token: str):
+class PictureRequest(BaseModel):
+    username: str
+
+def authorize(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    given_token = credentials.credentials
+
     if not given_token:
         raise HTTPException(
             status_code=401,
@@ -23,10 +31,8 @@ def authorize(given_token: str):
         )
 
 
-@app.get("/")
-def get_picture(username: str, secure_token: str):
-    authorize(secure_token)
-
+@app.post("/")
+def get_picture(body: PictureRequest, _: None = Depends(authorize)):
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
 
@@ -34,7 +40,7 @@ def get_picture(username: str, secure_token: str):
             page = browser.new_page()
 
             page.goto(
-                f"https://www.instagram.com/{username}/",
+                f"https://www.instagram.com/{body.username}/",
                 wait_until="domcontentloaded",
                 timeout=30000
             )
